@@ -1,19 +1,37 @@
-// src/components/AmbulanceDashboard.jsx
 import { useEffect, useState } from "react";
 import { db, ref, onValue, set } from "../../firebase";
 import MapView from "./MapView";
+import { useUser } from "../contexts/UserContext";
 
 export default function AmbulanceDashboard() {
+  const { user } = useUser();
+  const ambulanceId = user.id;
+
   const [orders, setOrders] = useState([]);
-  const [ambulances, setAmbulances] = useState([
-    { id: "amb-1", name: "Ambulance 1", location: { lat: 41.30, lng: 69.24 } },
-    { id: "amb-2", name: "Ambulance 2", location: { lat: 41.31, lng: 69.25 } },
-    { id: "amb-3", name: "Ambulance 3", location: { lat: 41.29, lng: 69.23 } },
-  ]);
+  const [ambulanceLoc, setAmbulanceLoc] = useState(null);
+  const [activeOrder, setActiveOrder] = useState(null);
 
-  const [activeOrder, setActiveOrder] = useState(null); // {order, ambulance, steps}
+  // Ambulance location realtime
+  useEffect(() => {
+    if (!navigator.geolocation) return;
+    const id = navigator.geolocation.watchPosition(
+      (pos) => {
+        const loc = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        setAmbulanceLoc(loc);
+        set(ref(db, `ambulanceLocations/${ambulanceId}`), {
+          ...loc,
+          updatedAt: Date.now(),
+        });
 
-  // 1️⃣ Buyurtmalarni realtime kuzatish
+        if (activeOrder?.steps) checkNextTurn(loc, activeOrder.steps);
+      },
+      (err) => console.error(err),
+      { enableHighAccuracy: true, maximumAge: 3000 }
+    );
+    return () => navigator.geolocation.clearWatch(id);
+  }, [ambulanceId, activeOrder]);
+
+  // Orders realtime
   useEffect(() => {
     const oRef = ref(db, "ambulanceOrders");
     return onValue(oRef, (snap) => {
@@ -25,17 +43,20 @@ export default function AmbulanceDashboard() {
     });
   }, []);
 
-  // 2️⃣ Ambulance holatini yangilash va marshrut signal
-  const assignAmbulance = async (order, ambulance) => {
-    alert(`${ambulance.name} ${order.patientName} ga yo'nalmoqda!`);
-    // Google Maps Directions API orqali marshrut olish
-    const origin = `${ambulance.location.lat},${ambulance.location.lng}`;
+  // Assign order
+  const assignOrder = async (order) => {
+    if (!ambulanceLoc) return alert("Location aniqlanmadi!");
+    const origin = `${ambulanceLoc.lat},${ambulanceLoc.lng}`;
     const destination = `${order.location.lat},${order.location.lng}`;
+
+    // Google Directions API orqali steps olish
     const steps = await getRouteSteps(origin, destination);
-    setActiveOrder({ order, ambulance, steps });
+
+    setActiveOrder({ order, steps, ambulance: ambulanceLoc });
+    alert(`${order.patientName} ga yo'nalish boshlandi!`);
   };
 
-  // Google Maps Directions API orqali marshrut va burilishlarni olish
+  // Google Directions API
   const getRouteSteps = (origin, destination) => {
     return new Promise((resolve, reject) => {
       const directionsService = new window.google.maps.DirectionsService();
@@ -48,60 +69,72 @@ export default function AmbulanceDashboard() {
         (result, status) => {
           if (status === "OK") {
             const steps = result.routes[0].legs[0].steps.map((s) => ({
-              start_location: s.start_location.toJSON(),
-              end_location: s.end_location.toJSON(),
+              start: s.start_location.toJSON(),
+              end: s.end_location.toJSON(),
+              maneuver: s.maneuver || "continue",
               distance: s.distance.value,
-              maneuver: s.maneuver || "Continue",
               alerted: false,
             }));
             resolve(steps);
-          } else {
-            reject(status);
-          }
+          } else reject(status);
         }
       );
     });
   };
 
+  // Burilish signal
+  const getDistance = (lat1, lng1, lat2, lng2) => {
+    const R = 6371000;
+    const toRad = (x) => (x * Math.PI) / 180;
+    const dLat = toRad(lat2 - lat1);
+    const dLng = toRad(lng2 - lng1);
+    const a =
+      Math.sin(dLat / 2) ** 2 +
+      Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    return R * c;
+  };
+
+  const checkNextTurn = (loc, steps) => {
+    steps.forEach((s) => {
+      if (!s.alerted) {
+        const dist = getDistance(loc.lat, loc.lng, s.start.lat, s.start.lng);
+        if (dist < 50) {
+          alert(`Burilish: ${s.maneuver} (${Math.round(dist)}m qoldi)`);
+          s.alerted = true;
+        }
+      }
+    });
+  };
+
   return (
     <div className="p-6">
-      <h2 className="text-2xl mb-4">Ambulance Dashboard</h2>
+      <h2 className="text-2xl font-bold mb-4">Ambulance Dashboard</h2>
 
       <div className="grid md:grid-cols-2 gap-6">
         {/* Buyurtmalar */}
         <div className="bg-white p-4 rounded shadow max-h-[500px] overflow-auto">
-          <h3 className="font-medium mb-2">Yangi buyurtmalar</h3>
+          <h3 className="font-semibold mb-2">Yangi buyurtmalar</h3>
           {orders
             .filter((o) => o.status === "pending")
             .map((o) => (
               <div key={o.id} className="p-2 border rounded mb-2">
                 <div className="font-semibold">{o.patientName}</div>
-                <div className="text-sm">
-                  Manzil: {o.address || `${o.location.lat}, ${o.location.lng}`}
-                </div>
-                <div className="mt-2">
-                  <span className="font-semibold">Assign ambulance:</span>
-                  <div className="flex flex-col mt-1">
-                    {ambulances.map((a) => (
-                      <button
-                        key={a.id}
-                        className="bg-green-500 text-white px-2 py-1 rounded mb-1"
-                        onClick={() => assignAmbulance(o, a)}
-                      >
-                        {a.name}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                <div className="text-sm">{o.location.lat}, {o.location.lng}</div>
+                <button
+                  className="mt-2 bg-green-600 text-white px-3 py-1 rounded"
+                  onClick={() => assignOrder(o)}
+                >
+                  Tanlash & Marshrut
+                </button>
               </div>
             ))}
         </div>
 
         {/* Xarita */}
         <div className="bg-white p-4 rounded shadow h-[500px]">
-          <h3 className="font-medium mb-2">Xarita</h3>
           <MapView
-            ambulances={ambulances}
+            ambulance={ambulanceLoc}
             orders={orders}
             activeOrder={activeOrder}
           />

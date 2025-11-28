@@ -13,9 +13,9 @@ export default function Layout() {
   }, []);
 
   const navItems = [
-    { icon: <FaHome/>, path: "/" },
-    { icon: <FaHistory/> , path: "/history" },
-    { icon:  <FaUser/> , path: "/profile" },
+    { name : "Home" ,icon: <FaHome/>, path: "/" },
+    { name : "Kasallik tarixi" ,icon: <FaHistory/> , path: "/history" },
+    { name : "Profile" ,icon:  <FaUser/> , path: "/profile" },
   ];
 
   return (
@@ -24,8 +24,8 @@ export default function Layout() {
       {!isMobile && (
         <div className="w-64 bg-gray-100 p-4 flex flex-col gap-4">
           {navItems.map((item) => (
-            <Link key={item.path} to={item.path} className="px-3 py-2 rounded hover:bg-gray-200">
-              {item.name}
+            <Link key={item.path} to={item.path} className="px-3 py-2 flex items-center gap-2 rounded hover:bg-gray-200">
+              {item.icon}{item.name}
             </Link>
           ))}
         </div>
