@@ -116,19 +116,42 @@ export default function AmbulanceDashboard() {
         <div className="bg-white p-4 rounded shadow max-h-[500px] overflow-auto">
           <h3 className="font-semibold mb-2">Yangi buyurtmalar</h3>
           {orders
-            .filter((o) => o.status === "pending")
-            .map((o) => (
-              <div key={o.id} className="p-2 border rounded mb-2">
-                <div className="font-semibold">{o.patientName}</div>
-                <div className="text-sm">{o.location.lat}, {o.location.lng}</div>
-                <button
-                  className="mt-2 bg-green-600 text-white px-3 py-1 rounded"
-                  onClick={() => assignOrder(o)}
-                >
-                  Tanlash & Marshrut
-                </button>
-              </div>
-            ))}
+  .filter((o) => o.status === "pending")
+  .map((o) => (
+    <div key={o.id} className="p-3 border rounded mb-3 bg-gray-50">
+      
+      {/* Bemor ismi */}
+      <div className="font-semibold text-lg">{o.patientName}</div>
+      
+      {/* Telefon */}
+      <div className="text-sm">
+        <strong>Telefon:</strong> {o.phone}
+      </div>
+
+      {/* Gender */}
+      <div className="text-sm">
+        <strong>Jinsi:</strong> {o.gender === "male" ? "Erkak" : "Ayol"}
+      </div>
+
+      {/* ID */}
+      <div className="text-sm">
+        <strong>Bemor ID:</strong> {o.patientId}
+      </div>
+
+      {/* Lokatsiya */}
+      <div className="text-sm mt-1">
+        <strong>Manzil:</strong> {o.location.lat}, {o.location.lng}
+      </div>
+
+      <button
+        className="mt-2 bg-green-600 text-white px-3 py-1 rounded w-full"
+        onClick={() => assignOrder(o)}
+      >
+        Tanlash & Marshrut
+      </button>
+    </div>
+  ))}
+
         </div>
 
         {/* Xarita */}
